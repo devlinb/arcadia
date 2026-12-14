@@ -1,0 +1,66 @@
+name: Deploy Arcadia to Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-arcadia
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm prune --omit=dev
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_BASE_PATH: /drama
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy backend and restart systemd service
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          rsync -az --delete \
+            --exclude='.env*' \
+            backend/dist/ "deploy@${HOST}:/var/www/api.generativestorytelling.ai/dist/"
+          rsync -az --delete \
+            backend/node_modules/ "deploy@${HOST}:/var/www/api.generativestorytelling.ai/node_modules/"
+          rsync -az \
+            backend/package.json backend/package-lock.json \
+            "deploy@${HOST}:/var/www/api.generativestorytelling.ai/"
+          ssh "deploy@${HOST}" "sudo systemctl restart storytelling-backend.service && sudo systemctl is-active storytelling-backend.service"
+
+      - name: Deploy frontend to /drama/
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          rsync -az --delete \
+            frontend/dist/ "deploy@${HOST}:/var/www/www.generativestorytelling.ai/html/"

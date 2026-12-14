@@ -77,30 +77,41 @@ const handleInitialConnection = async (
     apiKey: process.env.OPENAI_API_KEY,
   });
 
+  const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+
   const messages: ChatCompletionMessageParam[] = [
     { role: 'system', content: systemPrompt },
     { role: 'user', content: initialPrompt },
     { role: 'user', content: charactersStr },
   ];
 
-  const response = await client.chat.completions.create({
-    model: 'gpt-3.5-turbo',
-    messages: messages,
-    max_tokens: 2000,
-    temperature: 0.9,
-    top_p: 0.7,
-    presence_penalty: 0.5,
-    frequency_penalty: 0,
-    stream: true,
-  });
+  try {
+    const response = await client.chat.completions.create({
+      model,
+      messages: messages,
+      max_tokens: 2000,
+      temperature: 0.9,
+      top_p: 0.7,
+      presence_penalty: 0.5,
+      frequency_penalty: 0,
+      stream: true,
+    });
 
-  for await (const chunk of response) {
-    if (chunk.choices[0].delta.content) {
-      processWord(chunk.choices[0].delta.content);
+    for await (const chunk of response) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) {
+        processWord(content);
+      }
     }
+    ws.send(JSON.stringify({ type: 'end' }));
+  } catch (err) {
+    console.error('Error generating story from OpenAI:', err);
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'error', payload: 'Failed to generate story' }));
+    }
+  } finally {
+    ws.close();
   }
-  ws.send(JSON.stringify({ type: 'end' }));
-  ws.close();
 };
 
 wss.on('connection', handleInitialConnection);

@@ -7,8 +7,7 @@ import Ajv from 'ajv';
 import StorySchema from './StorySchema.json';
 
 import * as dotenv from 'dotenv';
-const envLoadResult = dotenv.config();
-console.log(`Environment: ${JSON.stringify(envLoadResult)}`);
+dotenv.config();
 
 // import getPromptws from './routes/promptws';
 import getPromptStreamingWs from './routes/promptstreamingws';
