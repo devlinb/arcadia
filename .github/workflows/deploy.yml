@@ -42,7 +42,7 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          ssh-keyscan -t ed25519 -H "$HOST" >> ~/.ssh/known_hosts
 
       - name: Deploy backend and restart systemd service
         env:
@@ -56,7 +56,7 @@ jobs:
           rsync -az \
             backend/package.json backend/package-lock.json \
             "deploy@${HOST}:/var/www/api.generativestorytelling.ai/"
-          ssh "deploy@${HOST}" "sudo systemctl restart storytelling-backend.service && sudo systemctl is-active storytelling-backend.service"
+          ssh "deploy@${HOST}" "sudo systemctl restart storytelling-backend.service && systemctl is-active storytelling-backend.service"
 
       - name: Deploy frontend to /drama/
         env:
